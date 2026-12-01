@@ -51,6 +51,15 @@ public class Store {
         settings.marginMinutes = prefs.getInt("margin", 5);
         settings.snoozeMinutes = prefs.getInt("snooze", 5);
         settings.alarmVolume = prefs.getInt("alarmVolume", 80);
+        settings.trainEnabled = prefs.getBoolean("trainEnabled", false);
+        settings.trainFromUic = prefs.getString("trainFromUic", "");
+        settings.trainFromName = prefs.getString("trainFromName", "");
+        settings.trainToUic = prefs.getString("trainToUic", "");
+        settings.trainToName = prefs.getString("trainToName", "");
+        settings.stationAccessMinutes = prefs.getInt("stationAccess", 10);
+        settings.stationToSchoolMinutes = prefs.getInt("stationToSchool", 10);
+        settings.trainChoiceDate = prefs.getString("trainChoiceDate", "");
+        settings.trainChoiceKey = prefs.getString("trainChoiceKey", "");
         settings.mode = prefs.getString("mode", "first");
         settings.customTime = prefs.getString("customTime", "07:00");
         settings.enabledDays = prefs.getInt("days", 0b0011111);
@@ -75,6 +84,15 @@ public class Store {
                 .putInt("margin", settings.marginMinutes)
                 .putInt("snooze", settings.snoozeMinutes)
                 .putInt("alarmVolume", settings.alarmVolume)
+                .putBoolean("trainEnabled", settings.trainEnabled)
+                .putString("trainFromUic", settings.trainFromUic)
+                .putString("trainFromName", settings.trainFromName)
+                .putString("trainToUic", settings.trainToUic)
+                .putString("trainToName", settings.trainToName)
+                .putInt("stationAccess", settings.stationAccessMinutes)
+                .putInt("stationToSchool", settings.stationToSchoolMinutes)
+                .putString("trainChoiceDate", settings.trainChoiceDate)
+                .putString("trainChoiceKey", settings.trainChoiceKey)
                 .putString("mode", settings.mode)
                 .putString("customTime", settings.customTime)
                 .putInt("days", settings.enabledDays)

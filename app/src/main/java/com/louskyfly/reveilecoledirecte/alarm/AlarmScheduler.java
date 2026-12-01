@@ -24,6 +24,7 @@ public final class AlarmScheduler {
     public static final String EXTRA_ALARM_AT = "alarmAt";
     public static final String EXTRA_SNOOZE = "snooze";
     public static final String EXTRA_TEST = "test";
+    public static final String EXTRA_DETAIL = "detail";
 
     private static final int MAIN_REQUEST = 4242;
     private static final int SNOOZE_REQUEST = 4243;
@@ -38,23 +39,24 @@ public final class AlarmScheduler {
             return;
         }
         scheduleAt(context, MAIN_REQUEST, plan.alarmAt, plan.subject, plan.room,
-                plan.courseStart, false, false);
+                plan.courseStart, plan.trainDetail, false, false);
     }
 
     public static void test(Context context) {
         scheduleAt(context, TEST_REQUEST, System.currentTimeMillis() + 10_000L,
-                "Test", "", 0L, false, true);
+                "Test", "", 0L, "", false, true);
     }
 
     public static void snooze(Context context, int minutes, String subject, String room,
-                              long courseStart, boolean test) {
+                              long courseStart, String detail, boolean test) {
         scheduleAt(context, SNOOZE_REQUEST,
                 System.currentTimeMillis() + Math.max(1, minutes) * 60_000L,
-                subject, room, courseStart, true, test);
+                subject, room, courseStart, detail, true, test);
     }
 
     public static void scheduleAt(Context context, int requestCode, long at, String subject,
-                                  String room, long courseStart, boolean snooze, boolean test) {
+                                  String room, long courseStart, String detail,
+                                  boolean snooze, boolean test) {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null) {
             return;
@@ -65,6 +67,7 @@ public final class AlarmScheduler {
                 .putExtra(EXTRA_ROOM, room == null ? "" : room)
                 .putExtra(EXTRA_COURSE_START, courseStart)
                 .putExtra(EXTRA_ALARM_AT, at)
+                .putExtra(EXTRA_DETAIL, detail == null ? "" : detail)
                 .putExtra(EXTRA_SNOOZE, snooze)
                 .putExtra(EXTRA_TEST, test);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;

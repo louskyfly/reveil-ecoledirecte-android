@@ -26,6 +26,7 @@ public class AlarmActivity extends AppCompatActivity {
     private TextView clock;
     private String subject = "";
     private String room = "";
+    private String detail = "";
     private long courseStart = 0L;
     private boolean test = false;
 
@@ -62,6 +63,7 @@ public class AlarmActivity extends AppCompatActivity {
         Intent intent = getIntent();
         subject = intent.getStringExtra(AlarmScheduler.EXTRA_SUBJECT);
         room = intent.getStringExtra(AlarmScheduler.EXTRA_ROOM);
+        detail = intent.getStringExtra(AlarmScheduler.EXTRA_DETAIL);
         courseStart = intent.getLongExtra(AlarmScheduler.EXTRA_COURSE_START, 0L);
         test = intent.getBooleanExtra(AlarmScheduler.EXTRA_TEST, false);
         if (subject == null) {
@@ -82,7 +84,18 @@ public class AlarmActivity extends AppCompatActivity {
         title.setText(test ? "Voilà à quoi ressemblera ton réveil" : "C'est l'heure !");
 
         StringBuilder details = new StringBuilder();
-        if (!subject.isEmpty()) {
+        if (detail != null && !detail.isEmpty()) {
+            details.append(detail);
+            if (!subject.isEmpty()) {
+                details.append(" · ").append(subject);
+            }
+            if (courseStart > 0) {
+                details.append(" à ").append(TimeFmt.hhmm(courseStart));
+            }
+            if (!room.isEmpty()) {
+                details.append(" · salle ").append(room);
+            }
+        } else if (!subject.isEmpty()) {
             details.append(subject);
             if (courseStart > 0) {
                 details.append(" à ").append(TimeFmt.hhmm(courseStart));

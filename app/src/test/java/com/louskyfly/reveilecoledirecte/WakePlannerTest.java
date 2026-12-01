@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.louskyfly.reveilecoledirecte.data.Course;
 import com.louskyfly.reveilecoledirecte.data.Settings;
+import com.louskyfly.reveilecoledirecte.data.TrainTrip;
 import com.louskyfly.reveilecoledirecte.data.WakePlan;
 import com.louskyfly.reveilecoledirecte.data.WakePlanner;
 
@@ -114,5 +115,128 @@ public class WakePlannerTest {
 
         assertTrue(plan.exists);
         assertEquals(at(WEDNESDAY, 6, 45), plan.alarmAt);
+    }
+
+    private TrainTrip train(String number, int departureHour, int departureMinute,
+                            int arrivalHour, int arrivalMinute, boolean cancelled) {
+        TrainTrip trip = new TrainTrip();
+        trip.number = number;
+        trip.product = "TER";
+        trip.date = WEDNESDAY.toString();
+        trip.key = number + "@" + WEDNESDAY;
+        trip.departure = departureHour * 60 + departureMinute;
+        trip.arrival = arrivalHour * 60 + arrivalMinute;
+        trip.cancelled = cancelled;
+        return trip;
+    }
+
+    private Settings trainSettings() {
+        Settings settings = new Settings();
+        settings.trainEnabled = true;
+        settings.trainFromUic = "87686006";
+        settings.trainToUic = "87751008";
+        settings.stationAccessMinutes = 10;
+        settings.stationToSchoolMinutes = 10;
+        return settings;
+    }
+
+    @Test
+    public void trainPicksTheOneThatArrivesBeforeAnEightAmCourse() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 8, 0, 60, false));
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(train("A", 7, 10, 7, 40, false));
+        trains.add(train("B", 8, 6, 8, 36, false));
+
+        WakePlan plan = WakePlanner.next(courses, trains, trainSettings(), TUESDAY_EVENING);
+
+        assertTrue(plan.withTrain);
+        assertEquals("A", plan.trainNumber);
+        assertEquals(at(WEDNESDAY, 6, 25), plan.alarmAt);
+        assertEquals(at(WEDNESDAY, 7, 0), plan.departureAt);
+    }
+
+    @Test
+    public void trainPicksTheLatestForANineAmCourse() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 9, 0, 60, false));
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(train("A", 7, 10, 7, 40, false));
+        trains.add(train("B", 8, 6, 8, 36, false));
+
+        WakePlan plan = WakePlanner.next(courses, trains, trainSettings(), TUESDAY_EVENING);
+
+        assertTrue(plan.withTrain);
+        assertEquals("B", plan.trainNumber);
+        assertEquals(at(WEDNESDAY, 7, 21), plan.alarmAt);
+    }
+
+    @Test
+    public void manualTrainChoiceIsRespected() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 9, 0, 60, false));
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(train("A", 7, 10, 7, 40, false));
+        trains.add(train("B", 8, 6, 8, 36, false));
+
+        Settings settings = trainSettings();
+        settings.trainChoiceDate = WEDNESDAY.toString();
+        settings.trainChoiceKey = "A@" + WEDNESDAY;
+
+        WakePlan plan = WakePlanner.next(courses, trains, settings, TUESDAY_EVENING);
+
+        assertEquals("A", plan.trainNumber);
+        assertEquals(at(WEDNESDAY, 6, 25), plan.alarmAt);
+    }
+
+    @Test
+    public void cancelledTrainFallsBackToCourseFormula() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 8, 0, 60, false));
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(train("A", 7, 10, 7, 40, true));
+        trains.add(train("B", 8, 6, 8, 36, false));
+
+        WakePlan plan = WakePlanner.next(courses, trains, trainSettings(), TUESDAY_EVENING);
+
+        assertFalse(plan.withTrain);
+        assertTrue(plan.trainMissing);
+        assertEquals(at(WEDNESDAY, 7, 10), plan.alarmAt);
+    }
+
+    @Test
+    public void trainAlreadyGoneIsSkipped() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 9, 0, 60, false));
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(train("A", 7, 10, 7, 40, false));
+        trains.add(train("B", 8, 6, 8, 36, false));
+
+        WakePlan plan = WakePlanner.next(courses, trains, trainSettings(),
+                ZonedDateTime.of(2026, 12, 2, 7, 0, 0, 0, ZONE));
+
+        assertEquals("B", plan.trainNumber);
+        assertEquals(at(WEDNESDAY, 7, 21), plan.alarmAt);
+    }
+
+    @Test
+    public void manualRecurringTrainIsUsed() {
+        List<Course> courses = new ArrayList<>();
+        courses.add(course(WEDNESDAY, 8, 0, 60, false));
+        TrainTrip manual = new TrainTrip();
+        manual.manual = true;
+        manual.key = "manuel-1";
+        manual.number = "42";
+        manual.departure = 7 * 60 + 10;
+        manual.arrival = 7 * 60 + 40;
+        manual.daysMask = 1 << 2; // mercredi
+        List<TrainTrip> trains = new ArrayList<>();
+        trains.add(manual);
+
+        WakePlan plan = WakePlanner.next(courses, trains, trainSettings(), TUESDAY_EVENING);
+
+        assertTrue(plan.withTrain);
+        assertEquals("42", plan.trainNumber);
+        assertEquals(at(WEDNESDAY, 6, 25), plan.alarmAt);
     }
 }

@@ -11,6 +11,18 @@ public class WakePlan {
     public String room = "";
     public String dayLabel = "";
 
+    public boolean withTrain = false;
+    public boolean trainMissing = false;
+    public String trainNumber = "";
+    public String trainProduct = "";
+    public String trainPlatform = "";
+    public String trainDetail = "";
+    /** Minutes depuis minuit. */
+    public int trainDeparture = 0;
+    public int trainArrival = 0;
+    public int trainDelayMinutes = 0;
+    public boolean trainCancelled = false;
+
     public static WakePlan none() {
         return new WakePlan();
     }

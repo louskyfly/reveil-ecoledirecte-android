@@ -19,6 +19,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -38,6 +40,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -45,10 +48,13 @@ import com.louskyfly.reveilecoledirecte.alarm.AlarmScheduler;
 import com.louskyfly.reveilecoledirecte.data.Course;
 import com.louskyfly.reveilecoledirecte.data.Settings;
 import com.louskyfly.reveilecoledirecte.data.Store;
+import com.louskyfly.reveilecoledirecte.data.TrainStation;
+import com.louskyfly.reveilecoledirecte.data.TrainTrip;
 import com.louskyfly.reveilecoledirecte.data.WakePlan;
 import com.louskyfly.reveilecoledirecte.data.WakePlanner;
 import com.louskyfly.reveilecoledirecte.ed.EcoleDirecteClient;
 import com.louskyfly.reveilecoledirecte.ed.EdException;
+import com.louskyfly.reveilecoledirecte.sncf.SncfRepository;
 import com.louskyfly.reveilecoledirecte.sync.RefreshScheduler;
 import com.louskyfly.reveilecoledirecte.sync.SyncManager;
 import com.louskyfly.reveilecoledirecte.util.TimeFmt;
@@ -56,6 +62,7 @@ import com.louskyfly.reveilecoledirecte.util.TimeFmt;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -80,6 +87,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean updating = false;
     private boolean syncing = false;
     private boolean syncRequested = false;
+    private boolean downloadingSchedule = false;
 
     private TextView alarmTime;
     private TextView alarmDay;
@@ -101,6 +109,13 @@ public class MainActivity extends AppCompatActivity {
     private TextView marginValue;
     private TextView snoozeValue;
     private TextView volumeValue;
+    private SwitchCompat trainSwitch;
+    private TextView trainRoute;
+    private TextView trainChosen;
+    private TextView stationAccessValue;
+    private TextView stationSchoolValue;
+    private SeekBar stationAccessBar;
+    private SeekBar stationSchoolBar;
     private final CheckBox[] dayBoxes = new CheckBox[7];
 
     private final Runnable ticker = new Runnable() {
@@ -157,6 +172,13 @@ public class MainActivity extends AppCompatActivity {
         marginValue = findViewById(R.id.marginValue);
         snoozeValue = findViewById(R.id.snoozeValue);
         volumeValue = findViewById(R.id.volumeValue);
+        trainSwitch = findViewById(R.id.trainSwitch);
+        trainRoute = findViewById(R.id.trainRoute);
+        trainChosen = findViewById(R.id.trainChosen);
+        stationAccessValue = findViewById(R.id.stationAccessValue);
+        stationSchoolValue = findViewById(R.id.stationSchoolValue);
+        stationAccessBar = findViewById(R.id.stationAccessBar);
+        stationSchoolBar = findViewById(R.id.stationSchoolBar);
         dayBoxes[0] = findViewById(R.id.day0);
         dayBoxes[1] = findViewById(R.id.day1);
         dayBoxes[2] = findViewById(R.id.day2);
@@ -190,6 +212,11 @@ public class MainActivity extends AppCompatActivity {
                 toast("Volume de l'alarme : " + settings.alarmVolume + " %");
             }
         });
+
+        bindSeek(stationAccessBar, stationAccessValue,
+                value -> settings.stationAccessMinutes = value);
+        bindSeek(stationSchoolBar, stationSchoolValue,
+                value -> settings.stationToSchoolMinutes = value);
     }
 
     private void applyAlarmVolume() {
@@ -251,6 +278,20 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.refreshBtn).setOnClickListener(view -> runSync(true));
         findViewById(R.id.connectBtn).setOnClickListener(view -> showLoginDialog());
         findViewById(R.id.soundBtn).setOnClickListener(view -> pickSound());
+
+        trainSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (updating) {
+                return;
+            }
+            settings.trainEnabled = isChecked;
+            store.saveSettings(settings);
+            saveAndReschedule();
+            renderSettings();
+        });
+        findViewById(R.id.trainFromBtn).setOnClickListener(view -> searchStation(true));
+        findViewById(R.id.trainToBtn).setOnClickListener(view -> searchStation(false));
+        findViewById(R.id.trainChooseBtn).setOnClickListener(view -> showTrainChooser());
+        findViewById(R.id.trainScheduleBtn).setOnClickListener(view -> confirmDownloadSchedule());
 
         findViewById(R.id.notifBtn).setOnClickListener(view -> {
             if (Build.VERSION.SDK_INT >= 33
@@ -322,11 +363,17 @@ public class MainActivity extends AppCompatActivity {
         snoozeValue.setText(TimeFmt.minutes(settings.snoozeMinutes));
         volumeBar.setProgress(Math.max(1, settings.alarmVolume));
         volumeValue.setText(Math.max(1, settings.alarmVolume) + " %");
+        trainSwitch.setChecked(settings.trainEnabled);
+        stationAccessBar.setProgress(settings.stationAccessMinutes);
+        stationSchoolBar.setProgress(settings.stationToSchoolMinutes);
+        stationAccessValue.setText(TimeFmt.minutes(settings.stationAccessMinutes));
+        stationSchoolValue.setText(TimeFmt.minutes(settings.stationToSchoolMinutes));
         for (int i = 0; i < 7; i++) {
             dayBoxes[i].setChecked(settings.isEnabled(DayOfWeek.of(i + 1)));
         }
         updating = false;
 
+        renderTrain();
         soundName.setText(ringtoneLabel(settings.musicUri));
         syncInfo.setText(settings.lastSync.isEmpty() ? "" : "synchro " + settings.lastSync);
 
@@ -354,9 +401,474 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void renderTrain() {
+        String route = (settings.trainFromName.isEmpty() || settings.trainToName.isEmpty())
+                ? "Choisis tes gares de départ et d'arrivée."
+                : settings.trainFromName + " → " + settings.trainToName;
+        trainRoute.setText(route);
+
+        if (!settings.trainEnabled) {
+            trainChosen.setText("Train désactivé : le réveil utilise le cours et le trajet.");
+            return;
+        }
+        if (settings.trainFromUic.isEmpty() || settings.trainToUic.isEmpty()) {
+            trainChosen.setText("Choisis les deux gares pour utiliser le train.");
+            return;
+        }
+        if (plan.exists && plan.withTrain) {
+            String delay = plan.trainDelayMinutes > 0
+                    ? " (+" + plan.trainDelayMinutes + " min)" : "";
+            String choice = plan.dayLabel.equals(settings.trainChoiceDate)
+                    ? " · choisi" : " · automatique";
+            trainChosen.setText("Prochain train : " + plan.trainDetail + delay + choice);
+        } else if (plan.trainMissing) {
+            trainChosen.setText("Aucun train compatible : réveil calculé sur le cours.");
+        } else {
+            trainChosen.setText("Aucun train chargé. Touche « Horaires SNCF ».");
+        }
+    }
+
+    private void searchStation(boolean from) {
+        final boolean isFrom = from;
+        runOnUiThread(() -> toast("Chargement de la liste des gares…"));
+        executor.execute(() -> {
+            List<TrainStation> stations = SncfRepository.loadStations(this);
+            if (stations.isEmpty()) {
+                try {
+                    stations = SncfRepository.downloadStations(this);
+                } catch (Exception error) {
+                    runOnUiThread(() -> manualStationDialog(isFrom));
+                    return;
+                }
+            }
+            final List<TrainStation> list = stations;
+            runOnUiThread(() -> {
+                if (list.isEmpty()) {
+                    manualStationDialog(isFrom);
+                } else {
+                    showStationDialog(list, isFrom);
+                }
+            });
+        });
+    }
+
+    private void showStationDialog(List<TrainStation> stations, boolean from) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(10), dp(20), dp(4));
+
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Nom de la gare");
+        input.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        input.setHintTextColor(ContextCompat.getColor(this, R.color.faint));
+        root.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(results);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(330)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(from ? "Gare de départ" : "Gare d'arrivée")
+                .setView(root)
+                .setNegativeButton("Annuler", null)
+                .create();
+
+        final Runnable refresh = () -> {
+            results.removeAllViews();
+            String query = input.getText().toString().trim();
+            if (query.length() < 2) {
+                addDialogHint(results, "Tape au moins 2 lettres.");
+                return;
+            }
+            List<TrainStation> matches = SncfRepository.searchStations(stations, query, 30);
+            if (matches.isEmpty()) {
+                addDialogHint(results, "Aucune gare trouvée.");
+                return;
+            }
+            for (TrainStation station : matches) {
+                TextView row = new TextView(this);
+                row.setText(station.name + "  (" + station.uic + ")");
+                row.setTextColor(ContextCompat.getColor(this, R.color.fg));
+                row.setTextSize(13.5f);
+                row.setPadding(0, dp(10), 0, dp(10));
+                row.setOnClickListener(view -> {
+                    applyStation(from, station);
+                    dialog.dismiss();
+                });
+                results.addView(row);
+            }
+        };
+
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refresh.run();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        refresh.run();
+        dialog.show();
+    }
+
+    private void addDialogHint(LinearLayout container, String text) {
+        TextView hint = new TextView(this);
+        hint.setText(text);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.faint));
+        hint.setTextSize(12.5f);
+        hint.setPadding(0, dp(12), 0, dp(6));
+        container.addView(hint);
+    }
+
+    private void manualStationDialog(boolean from) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(10), dp(20), dp(4));
+        EditText name = new EditText(this);
+        name.setHint("Nom de la gare");
+        name.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        EditText uic = new EditText(this);
+        uic.setHint("Code UIC (8 chiffres)");
+        uic.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        uic.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        root.addView(name);
+        root.addView(uic);
+        new AlertDialog.Builder(this)
+                .setTitle(from ? "Gare de départ" : "Gare d'arrivée")
+                .setMessage("La liste des gares n'est pas disponible. Saisis le code UIC "
+                        + "de la gare (il figure sur les billets SNCF et sur le site).")
+                .setView(root)
+                .setPositiveButton("Valider", (dialog, which) -> {
+                    String code = uic.getText().toString().trim();
+                    if (!code.matches("\\d{5,8}")) {
+                        toast("Code UIC invalide.");
+                        return;
+                    }
+                    String label = name.getText().toString().trim();
+                    applyStation(from, new TrainStation(code,
+                            label.isEmpty() ? "Gare " + code : label));
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void applyStation(boolean from, TrainStation station) {
+        if (from) {
+            settings.trainFromUic = station.uic;
+            settings.trainFromName = station.name;
+        } else {
+            settings.trainToUic = station.uic;
+            settings.trainToName = station.name;
+        }
+        settings.trainChoiceDate = "";
+        settings.trainChoiceKey = "";
+        SncfRepository.saveTrains(this, new ArrayList<>());
+        if (!settings.trainFromUic.isEmpty() && !settings.trainToUic.isEmpty()) {
+            settings.trainEnabled = true;
+        }
+        store.saveSettings(settings);
+        renderSettings();
+        renderPlanAndTimeline();
+        toast("Gare enregistrée. Touche « Horaires SNCF » pour charger les trains.");
+    }
+
+    private void showTrainChooser() {
+        if (settings.trainFromUic.isEmpty() || settings.trainToUic.isEmpty()) {
+            toast("Choisis d'abord les deux gares.");
+            return;
+        }
+        LocalDate day = planDay();
+        List<TrainTrip> trains = new ArrayList<>();
+        for (TrainTrip train : SncfRepository.loadTrains(this)) {
+            if (train.runsOn(day)) {
+                trains.add(train);
+            }
+        }
+        trains.sort((a, b) -> Integer.compare(a.departure, b.departure));
+        if (trains.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Aucun train pour ce jour")
+                    .setMessage("Télécharge les horaires SNCF (environ 14 Mo) pour "
+                            + settings.trainFromName + " → " + settings.trainToName
+                            + ", ou saisis ton train à la main.")
+                    .setPositiveButton("Télécharger", (dialog, which) -> confirmDownloadSchedule())
+                    .setNeutralButton("Saisir un train", (dialog, which) -> showManualTrainDialog())
+                    .setNegativeButton("Annuler", null)
+                    .show();
+            return;
+        }
+
+        int courseMinutes = firstCourseMinutes(day);
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(4), dp(18), dp(4));
+        for (TrainTrip train : trains) {
+            boolean late = courseMinutes < 24 * 60 && !canTake(train, courseMinutes);
+            String statusText = train.cancelled ? "supprimé" : (late ? "trop tard" : "OK");
+            int color = train.cancelled || late
+                    ? ContextCompat.getColor(this, R.color.red)
+                    : ContextCompat.getColor(this, R.color.green);
+            TextView row = new TextView(this);
+            String name = train.product == null || train.product.isEmpty()
+                    ? "Train" : train.product;
+            String platform = train.platform == null || train.platform.isEmpty()
+                    ? "" : " · voie " + train.platform;
+            row.setText(train.label() + "  ·  " + name + " " + train.number
+                    + platform + "\n" + statusText);
+            row.setTextColor(ContextCompat.getColor(this, R.color.fg));
+            row.setTextSize(13f);
+            row.setLineSpacing(dp(2), 1f);
+            row.setPadding(0, dp(10), 0, dp(10));
+            if (train.cancelled || late) {
+                row.setAlpha(0.55f);
+            } else {
+                row.setAlpha(1f);
+                row.setOnClickListener(view -> {
+                    settings.trainChoiceDate = day.toString();
+                    settings.trainChoiceKey = train.key;
+                    store.saveSettings(settings);
+                    saveAndReschedule();
+                    renderSettings();
+                    if (dialogRef[0] != null) {
+                        dialogRef[0].dismiss();
+                    }
+                });
+            }
+            root.addView(row);
+            View divider = new View(this);
+            divider.setBackgroundColor(0x14FFFFFF);
+            root.addView(divider, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+
+        AlertDialog chooser = new AlertDialog.Builder(this)
+                .setTitle("Train du " + TimeFmt.dayLabel(
+                        day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                .setView(scroll)
+                .setPositiveButton("Saisir", (dialog, which) -> showManualTrainDialog())
+                .setNeutralButton("Choix automatique", (dialog, which) -> {
+                    settings.trainChoiceDate = "";
+                    settings.trainChoiceKey = "";
+                    store.saveSettings(settings);
+                    saveAndReschedule();
+                    renderSettings();
+                })
+                .setNegativeButton("Annuler", null)
+                .create();
+        dialogRef[0] = chooser;
+        chooser.show();
+    }
+
+    private void showManualTrainDialog() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(8), dp(20), dp(4));
+
+        EditText number = new EditText(this);
+        number.setHint("Numéro du train (facultatif)");
+        number.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        EditText departure = new EditText(this);
+        departure.setHint("Départ (07:10)");
+        departure.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        EditText arrival = new EditText(this);
+        arrival.setHint("Arrivée (07:40)");
+        arrival.setTextColor(ContextCompat.getColor(this, R.color.fg));
+        root.addView(number);
+        root.addView(departure);
+        root.addView(arrival);
+
+        TextView label = new TextView(this);
+        label.setText("Jours");
+        label.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        label.setTextSize(12f);
+        label.setPadding(0, dp(10), 0, 0);
+        root.addView(label);
+
+        LinearLayout daysRow = new LinearLayout(this);
+        daysRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = {"L", "M", "M", "J", "V", "S", "D"};
+        final CheckBox[] boxes = new CheckBox[7];
+        for (int i = 0; i < 7; i++) {
+            CheckBox box = new CheckBox(this);
+            box.setText(names[i]);
+            box.setTextColor(ContextCompat.getColor(this, R.color.fg));
+            box.setChecked(i < 5);
+            box.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            daysRow.addView(box);
+            boxes[i] = box;
+        }
+        root.addView(daysRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Ajouter un train")
+                .setView(root)
+                .setPositiveButton("Ajouter", null)
+                .setNegativeButton("Annuler", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    int dep = parseHourMinute(departure.getText().toString());
+                    int arr = parseHourMinute(arrival.getText().toString());
+                    if (dep < 0 || arr < 0 || arr <= dep) {
+                        toast("Horaires invalides : utilise 07:10 et 07:40.");
+                        return;
+                    }
+                    int mask = 0;
+                    for (int i = 0; i < 7; i++) {
+                        if (boxes[i].isChecked()) {
+                            mask |= 1 << i;
+                        }
+                    }
+                    if (mask == 0) {
+                        toast("Choisis au moins un jour.");
+                        return;
+                    }
+                    TrainTrip train = new TrainTrip();
+                    train.manual = true;
+                    train.key = "manuel-" + System.currentTimeMillis();
+                    train.number = number.getText().toString().trim();
+                    train.product = "Train";
+                    train.departure = dep;
+                    train.arrival = arr;
+                    train.daysMask = mask;
+                    List<TrainTrip> trains = SncfRepository.loadTrains(this);
+                    trains.add(train);
+                    SncfRepository.saveTrains(this, trains);
+                    settings.trainEnabled = true;
+                    settings.trainChoiceDate = planDay().toString();
+                    settings.trainChoiceKey = train.key;
+                    store.saveSettings(settings);
+                    dialog.dismiss();
+                    renderSettings();
+                    saveAndReschedule();
+                    toast("Train ajouté.");
+                }));
+        dialog.show();
+    }
+
+    private int parseHourMinute(String value) {
+        String[] parts = value.trim().replace('h', ':').split(":");
+        if (parts.length != 2) {
+            return -1;
+        }
+        try {
+            int hour = Integer.parseInt(parts[0].trim());
+            int minute = Integer.parseInt(parts[1].trim());
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+                return -1;
+            }
+            return hour * 60 + minute;
+        } catch (NumberFormatException error) {
+            return -1;
+        }
+    }
+
+    private LocalDate planDay() {
+        if (plan.exists && plan.dayLabel != null && !plan.dayLabel.isEmpty()) {
+            try {
+                return LocalDate.parse(plan.dayLabel);
+            } catch (Exception ignored) {
+            }
+        }
+        return LocalDate.now();
+    }
+
+    private int firstCourseMinutes(LocalDate day) {
+        ZoneId zone = ZoneId.systemDefault();
+        long dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli();
+        long dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        long best = Long.MAX_VALUE;
+        for (Course course : store.loadCourses()) {
+            if (!course.cancelled && course.start >= dayStart && course.start < dayEnd
+                    && course.start < best) {
+                best = course.start;
+            }
+        }
+        if (best == Long.MAX_VALUE) {
+            return 24 * 60;
+        }
+        LocalTime time = Instant.ofEpochMilli(best).atZone(zone).toLocalTime();
+        return time.getHour() * 60 + time.getMinute();
+    }
+
+    private boolean canTake(TrainTrip train, int courseMinutes) {
+        return train.arrival + settings.stationToSchoolMinutes
+                + settings.marginMinutes <= courseMinutes;
+    }
+
+    private void confirmDownloadSchedule() {
+        if (settings.trainFromUic.isEmpty() || settings.trainToUic.isEmpty()) {
+            toast("Choisis d'abord les deux gares.");
+            return;
+        }
+        if (downloadingSchedule) {
+            toast("Téléchargement déjà en cours.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Horaires SNCF")
+                .setMessage("Télécharger les horaires théoriques (environ 14 Mo) pour "
+                        + settings.trainFromName + " → " + settings.trainToName + " ?\n\n"
+                        + "Wi-Fi conseillé. Ils couvrent 14 jours ; les retards et "
+                        + "suppressions sont ensuite actualisés automatiquement.")
+                .setPositiveButton("Télécharger", (dialog, which) -> downloadSchedule())
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void downloadSchedule() {
+        if (downloadingSchedule) {
+            return;
+        }
+        downloadingSchedule = true;
+        toast("Téléchargement des horaires SNCF (14 Mo)…");
+        final String fromUic = settings.trainFromUic;
+        final String toUic = settings.trainToUic;
+        executor.execute(() -> {
+            try {
+                final List<TrainTrip> trains =
+                        SncfRepository.downloadSchedule(this, fromUic, toUic);
+                runOnUiThread(() -> {
+                    downloadingSchedule = false;
+                    settings = store.loadSettings();
+                    if (!settings.trainFromUic.isEmpty() && !settings.trainToUic.isEmpty()) {
+                        settings.trainEnabled = true;
+                    }
+                    store.saveSettings(settings);
+                    renderSettings();
+                    saveAndReschedule();
+                    toast(trains.isEmpty()
+                            ? "Aucun train trouvé entre ces gares. Vérifie les gares choisies."
+                            : trains.size() + " trains trouvés pour les 14 prochains jours.");
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    downloadingSchedule = false;
+                    toast("Échec du téléchargement : " + error.getMessage());
+                });
+            }
+        });
+    }
+
     private void renderPlanAndTimeline() {
         List<Course> courses = store.loadCourses();
-        plan = WakePlanner.next(courses, settings, ZonedDateTime.now());
+        List<TrainTrip> trains = SncfRepository.loadTrains(this);
+        plan = WakePlanner.next(courses, trains, settings, ZonedDateTime.now());
 
         if (!plan.exists) {
             alarmTime.setText("--:--");
@@ -367,7 +879,28 @@ public class MainActivity extends AppCompatActivity {
         } else {
             alarmTime.setText(TimeFmt.hhmm(plan.alarmAt));
             alarmDay.setText(TimeFmt.dayLabel(plan.alarmAt));
-            if (!plan.subject.isEmpty()) {
+            if (plan.withTrain) {
+                StringBuilder sub = new StringBuilder("Train ").append(plan.trainDetail);
+                if (!plan.subject.isEmpty()) {
+                    sub.append(" · ").append(plan.subject)
+                            .append(" à ").append(TimeFmt.hhmm(plan.courseStart));
+                }
+                if (!plan.room.isEmpty()) {
+                    sub.append(" · salle ").append(plan.room);
+                }
+                alarmSub.setText(sub.toString());
+                StringBuilder stepsText = new StringBuilder();
+                stepsText.append("Réveil ").append(TimeFmt.hhmm(plan.alarmAt));
+                if (plan.departureAt > 0) {
+                    stepsText.append("  ·  Maison ").append(TimeFmt.hhmm(plan.departureAt));
+                }
+                stepsText.append("  ·  Train ").append(TrainTrip.hhmm(plan.trainDeparture));
+                stepsText.append(" → ").append(TrainTrip.hhmm(plan.trainArrival));
+                if (plan.courseStart > 0) {
+                    stepsText.append("  ·  Cours ").append(TimeFmt.hhmm(plan.courseStart));
+                }
+                steps.setText(stepsText.toString());
+            } else if (!plan.subject.isEmpty()) {
                 StringBuilder sub = new StringBuilder(plan.subject);
                 sub.append(" à ").append(TimeFmt.hhmm(plan.courseStart));
                 if (!plan.teacher.isEmpty()) {
@@ -375,6 +908,9 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (!plan.room.isEmpty()) {
                     sub.append(" · salle ").append(plan.room);
+                }
+                if (plan.trainMissing) {
+                    sub.append(" · aucun train compatible");
                 }
                 alarmSub.setText(sub.toString());
                 StringBuilder stepsText = new StringBuilder();
@@ -394,6 +930,7 @@ public class MainActivity extends AppCompatActivity {
             countdown.setText(remaining > 0 ? TimeFmt.countdown(remaining) : "réveil passé");
         }
 
+        renderTrain();
         renderTimeline(courses);
     }
 

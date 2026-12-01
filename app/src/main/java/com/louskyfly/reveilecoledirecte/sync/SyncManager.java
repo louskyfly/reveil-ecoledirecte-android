@@ -11,6 +11,7 @@ import com.louskyfly.reveilecoledirecte.data.WakePlanner;
 import com.louskyfly.reveilecoledirecte.ed.EcoleDirecteClient;
 import com.louskyfly.reveilecoledirecte.ed.EdException;
 import com.louskyfly.reveilecoledirecte.ed.TimetableParser;
+import com.louskyfly.reveilecoledirecte.sncf.SncfRepository;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -122,7 +123,8 @@ public final class SyncManager {
         latest.needsReconnect = needsReconnect;
         store.saveSettings(latest);
 
-        WakePlan plan = WakePlanner.next(courses, latest, ZonedDateTime.now());
+        WakePlan plan = WakePlanner.next(courses, loadTrains(app, latest), latest,
+                ZonedDateTime.now());
         if (latest.snoozeUntil <= System.currentTimeMillis()) {
             AlarmScheduler.schedule(app, plan);
         }
@@ -132,5 +134,26 @@ public final class SyncManager {
         result.needsReconnect = needsReconnect;
         result.courseCount = courses.size();
         return result;
+    }
+
+    private static List<com.louskyfly.reveilecoledirecte.data.TrainTrip> loadTrains(
+            Context app, Settings settings) {
+        List<com.louskyfly.reveilecoledirecte.data.TrainTrip> trains =
+                SncfRepository.loadTrains(app);
+        if (settings.trainEnabled
+                && settings.trainFromUic != null && !settings.trainFromUic.isEmpty()
+                && settings.trainToUic != null && !settings.trainToUic.isEmpty()) {
+            try {
+                List<com.louskyfly.reveilecoledirecte.data.TrainTrip> live =
+                        SncfRepository.refreshLive(app,
+                                settings.trainFromUic, settings.trainToUic);
+                if (!live.isEmpty()) {
+                    trains = live;
+                }
+            } catch (Exception ignored) {
+                // On garde les horaires théoriques en cache.
+            }
+        }
+        return trains;
     }
 }

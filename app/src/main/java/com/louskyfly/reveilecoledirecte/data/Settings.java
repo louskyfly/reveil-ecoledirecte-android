@@ -11,6 +11,16 @@ public class Settings {
     /** Volume de l'alarme en pourcentage (0-100). */
     public int alarmVolume = 80;
 
+    public boolean trainEnabled = false;
+    public String trainFromUic = "";
+    public String trainFromName = "";
+    public String trainToUic = "";
+    public String trainToName = "";
+    public int stationAccessMinutes = 10;
+    public int stationToSchoolMinutes = 10;
+    public String trainChoiceDate = "";
+    public String trainChoiceKey = "";
+
     public String mode = "first";
     public String customTime = "07:00";
     /** Bit 0 = lundi, bit 6 = dimanche. */

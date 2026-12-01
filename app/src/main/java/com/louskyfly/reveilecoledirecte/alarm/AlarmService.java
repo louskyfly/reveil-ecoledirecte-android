@@ -50,6 +50,7 @@ public class AlarmService extends Service {
 
     private String subject = "";
     private String room = "";
+    private String detail = "";
     private long courseStart = 0L;
     private long alarmAt = 0L;
     private boolean snoozeFlag = false;
@@ -108,6 +109,7 @@ public class AlarmService extends Service {
     private void readExtras(Intent intent) {
         subject = intent.getStringExtra(AlarmScheduler.EXTRA_SUBJECT);
         room = intent.getStringExtra(AlarmScheduler.EXTRA_ROOM);
+        detail = intent.getStringExtra(AlarmScheduler.EXTRA_DETAIL);
         courseStart = intent.getLongExtra(AlarmScheduler.EXTRA_COURSE_START, 0L);
         alarmAt = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_AT, 0L);
         snoozeFlag = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE, false);
@@ -128,6 +130,7 @@ public class AlarmService extends Service {
                 .putExtra(AlarmScheduler.EXTRA_ROOM, room)
                 .putExtra(AlarmScheduler.EXTRA_COURSE_START, courseStart)
                 .putExtra(AlarmScheduler.EXTRA_ALARM_AT, alarmAt)
+                .putExtra(AlarmScheduler.EXTRA_DETAIL, detail == null ? "" : detail)
                 .putExtra(AlarmScheduler.EXTRA_SNOOZE, snoozeFlag)
                 .putExtra(AlarmScheduler.EXTRA_TEST, test);
         PendingIntent fullScreen = PendingIntent.getActivity(this, 600, fullIntent, flags);
@@ -142,7 +145,15 @@ public class AlarmService extends Service {
             title += " — " + subject;
         }
         String text;
-        if (courseStart > 0) {
+        if (detail != null && !detail.isEmpty()) {
+            text = detail;
+            if (!room.isEmpty()) {
+                text += " · salle " + room;
+            }
+            if (courseStart > 0) {
+                text += " · cours " + TimeFmt.hhmm(courseStart);
+            }
+        } else if (courseStart > 0) {
             text = "Cours à " + TimeFmt.hhmm(courseStart)
                     + (room.isEmpty() ? "" : " · salle " + room);
         } else {
@@ -304,7 +315,7 @@ public class AlarmService extends Service {
                         + Math.max(1, settings.snoozeMinutes) * 60_000L;
                 store.setSnoozeUntil(until);
                 AlarmScheduler.snooze(this, settings.snoozeMinutes,
-                        subject, room, courseStart, false);
+                        subject, room, courseStart, detail, false);
             } else {
                 store.setSnoozeUntil(0L);
                 AlarmScheduler.rescheduleFromCache(this);
