@@ -33,7 +33,7 @@ public final class SyncManager {
     private SyncManager() {
     }
 
-    public static Result sync(Context context) {
+    public static synchronized Result sync(Context context) {
         Context app = context.getApplicationContext();
         Store store = new Store(app);
         Settings settings = store.loadSettings();
@@ -107,14 +107,23 @@ public final class SyncManager {
             courses = new ArrayList<>();
         }
 
-        settings.lastSync = ZonedDateTime.now()
-                .format(DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE));
-        settings.lastError = error == null ? "" : error;
-        settings.needsReconnect = needsReconnect;
-        store.saveSettings(settings);
+        // La connexion a pu changer pendant la synchronisation (login manuel) :
+        // on n'écrase ni les cours ni les réglages dans ce cas.
+        Settings latest = store.loadSettings();
+        if (latest.connected != settings.connected) {
+            result.ok = false;
+            result.error = "";
+            return result;
+        }
 
-        WakePlan plan = WakePlanner.next(courses, settings, ZonedDateTime.now());
-        if (settings.snoozeUntil <= System.currentTimeMillis()) {
+        latest.lastSync = ZonedDateTime.now()
+                .format(DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE));
+        latest.lastError = error == null ? "" : error;
+        latest.needsReconnect = needsReconnect;
+        store.saveSettings(latest);
+
+        WakePlan plan = WakePlanner.next(courses, latest, ZonedDateTime.now());
+        if (latest.snoozeUntil <= System.currentTimeMillis()) {
             AlarmScheduler.schedule(app, plan);
         }
 

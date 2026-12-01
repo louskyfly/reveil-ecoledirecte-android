@@ -167,6 +167,9 @@ public class EcoleDirecteClient {
         outcome.ok = true;
         outcome.token = token;
         outcome.account = selectStudent(response.json);
+        if (outcome.account == null) {
+            throw new EdException("Aucun compte élève associé à ces identifiants.", 0);
+        }
         outcome.response = response.json;
         JSONArray fa = payload.optJSONArray("fa");
         outcome.faJson = fa != null && fa.length() > 0 ? fa.toString() : "";

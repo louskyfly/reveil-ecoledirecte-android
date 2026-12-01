@@ -75,6 +75,7 @@ public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean updating = false;
     private boolean syncing = false;
+    private boolean syncRequested = false;
 
     private TextView alarmTime;
     private TextView alarmDay;
@@ -103,7 +104,7 @@ public class MainActivity extends AppCompatActivity {
                 long remaining = plan.alarmAt - System.currentTimeMillis();
                 countdown.setText(remaining > 0
                         ? TimeFmt.countdown(remaining)
-                        : "rÃ©veil passÃ©");
+                        : "réveil passé");
             }
             handler.postDelayed(this, 1000L);
         }
@@ -205,7 +206,7 @@ public class MainActivity extends AppCompatActivity {
     private void setupButtons() {
         findViewById(R.id.testBtn).setOnClickListener(view -> {
             AlarmScheduler.test(this);
-            toast("L'alarme de test sonnera dans 10 secondes. Verrouille l'Ã©cran pour vÃ©rifier.");
+            toast("L'alarme de test sonnera dans 10 secondes. Verrouille l'écran pour vérifier.");
         });
         findViewById(R.id.refreshBtn).setOnClickListener(view -> runSync(true));
         findViewById(R.id.connectBtn).setOnClickListener(view -> showLoginDialog());
@@ -229,10 +230,10 @@ public class MainActivity extends AppCompatActivity {
                         startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                                 Uri.parse("package:" + getPackageName())));
                     } catch (ActivityNotFoundException ignored) {
-                        toast("Autorise Â« Alarmes et rappels Â» dans les rÃ©glages.");
+                        toast("Autorise « Alarmes et rappels » dans les réglages.");
                     }
                 } else {
-                    toast("Alarme exacte dÃ©jÃ  autorisÃ©e.");
+                    toast("Alarme exacte déjà autorisée.");
                 }
             }
         });
@@ -246,10 +247,10 @@ public class MainActivity extends AppCompatActivity {
                                 android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                 Uri.parse("package:" + getPackageName())));
                     } catch (ActivityNotFoundException ignored) {
-                        toast("Ouvre les rÃ©glages de l'application.");
+                        toast("Ouvre les réglages de l'application.");
                     }
                 } else {
-                    toast("Plein Ã©cran dÃ©jÃ  autorisÃ©.");
+                    toast("Plein écran déjà autorisé.");
                 }
             }
         });
@@ -261,10 +262,10 @@ public class MainActivity extends AppCompatActivity {
                             android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                             Uri.parse("package:" + getPackageName())));
                 } catch (ActivityNotFoundException ignored) {
-                    toast("DÃ©sactive l'optimisation dans les rÃ©glages de la batterie.");
+                    toast("Désactive l'optimisation dans les réglages de la batterie.");
                 }
             } else {
-                toast("Optimisation de batterie dÃ©jÃ  dÃ©sactivÃ©e.");
+                toast("Optimisation de batterie déjà désactivée.");
             }
         });
     }
@@ -288,15 +289,15 @@ public class MainActivity extends AppCompatActivity {
         syncInfo.setText(settings.lastSync.isEmpty() ? "" : "synchro " + settings.lastSync);
 
         if (!settings.connected) {
-            status.setText("Mode dÃ©mo â€” touche Â« Compte Â» pour connecter EcoleDirecte.");
+            status.setText("Mode démo — touche « Compte » pour connecter EcoleDirecte.");
             status.setTextColor(ContextCompat.getColor(this, R.color.muted));
         } else if (settings.needsReconnect) {
-            status.setText("Connexion EcoleDirecte Ã  renouveler â€” touche Â« Compte Â».");
+            status.setText("Connexion EcoleDirecte à renouveler — touche « Compte ».");
             status.setTextColor(ContextCompat.getColor(this, R.color.red));
         } else if (!settings.lastError.isEmpty()) {
             String error = settings.lastError;
             if (error.length() > 110) {
-                error = error.substring(0, 110) + "â€¦";
+                error = error.substring(0, 110) + "…";
             }
             status.setText("Hors ligne : emploi du temps en cache. " + error);
             status.setTextColor(ContextCompat.getColor(this, R.color.amber));
@@ -305,8 +306,8 @@ public class MainActivity extends AppCompatActivity {
             if (settings.accountClass != null && !settings.accountClass.isEmpty()) {
                 who += " (" + settings.accountClass + ")";
             }
-            status.setText("ConnectÃ© : " + who + " Â· derniÃ¨re synchro "
-                    + (settings.lastSync.isEmpty() ? "â€”" : settings.lastSync));
+            status.setText("Connecté : " + who + " Â· dernière synchro "
+                    + (settings.lastSync.isEmpty() ? "—" : settings.lastSync));
             status.setTextColor(ContextCompat.getColor(this, R.color.green));
         }
     }
@@ -317,8 +318,8 @@ public class MainActivity extends AppCompatActivity {
 
         if (!plan.exists) {
             alarmTime.setText("--:--");
-            alarmDay.setText("Aucun rÃ©veil");
-            alarmSub.setText("Aucun cours Ã  venir : vÃ©rifie ta connexion ou tes jours de rÃ©veil.");
+            alarmDay.setText("Aucun réveil");
+            alarmSub.setText("Aucun cours à venir : vérifie ta connexion ou tes jours de réveil.");
             countdown.setText("");
             steps.setText("");
         } else {
@@ -326,7 +327,7 @@ public class MainActivity extends AppCompatActivity {
             alarmDay.setText(TimeFmt.dayLabel(plan.alarmAt));
             if (!plan.subject.isEmpty()) {
                 StringBuilder sub = new StringBuilder(plan.subject);
-                sub.append(" Ã  ").append(TimeFmt.hhmm(plan.courseStart));
+                sub.append(" à ").append(TimeFmt.hhmm(plan.courseStart));
                 if (!plan.teacher.isEmpty()) {
                     sub.append(" Â· ").append(plan.teacher);
                 }
@@ -335,20 +336,20 @@ public class MainActivity extends AppCompatActivity {
                 }
                 alarmSub.setText(sub.toString());
                 StringBuilder stepsText = new StringBuilder();
-                stepsText.append("RÃ©veil ").append(TimeFmt.hhmm(plan.alarmAt));
+                stepsText.append("Réveil ").append(TimeFmt.hhmm(plan.alarmAt));
                 if (plan.departureAt > 0) {
-                    stepsText.append("  Â·  DÃ©part ").append(TimeFmt.hhmm(plan.departureAt));
+                    stepsText.append("  Â·  Départ ").append(TimeFmt.hhmm(plan.departureAt));
                 }
                 if (plan.courseStart > 0) {
                     stepsText.append("  Â·  Cours ").append(TimeFmt.hhmm(plan.courseStart));
                 }
                 steps.setText(stepsText.toString());
             } else {
-                alarmSub.setText("RÃ©veil Ã  heure fixe.");
-                steps.setText("RÃ©veil " + TimeFmt.hhmm(plan.alarmAt));
+                alarmSub.setText("Réveil à heure fixe.");
+                steps.setText("Réveil " + TimeFmt.hhmm(plan.alarmAt));
             }
             long remaining = plan.alarmAt - System.currentTimeMillis();
-            countdown.setText(remaining > 0 ? TimeFmt.countdown(remaining) : "rÃ©veil passÃ©");
+            countdown.setText(remaining > 0 ? TimeFmt.countdown(remaining) : "réveil passé");
         }
 
         renderTimeline(courses);
@@ -368,7 +369,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (byDay.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("Aucun cours enregistrÃ©. Lance une actualisation.");
+            empty.setText("Aucun cours enregistré. Lance une actualisation.");
             empty.setTextColor(ContextCompat.getColor(this, R.color.faint));
             empty.setTextSize(12f);
             empty.setPadding(0, dp(14), 0, dp(6));
@@ -425,7 +426,7 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView subject = new TextView(this);
-        subject.setText(course.cancelled ? course.subject + "  (annulÃ©)" : course.subject);
+        subject.setText(course.cancelled ? course.subject + "  (annulé)" : course.subject);
         subject.setTextColor(ContextCompat.getColor(this, R.color.fg));
         subject.setTextSize(13.5f);
         subject.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -477,11 +478,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void runSync(boolean manual) {
         if (syncing) {
+            syncRequested = true;
+            if (manual) {
+                toast("Synchronisation déjà en cours…");
+            }
             return;
         }
         syncing = true;
         if (manual) {
-            status.setText("Synchronisationâ€¦");
+            status.setText("Synchronisation…");
             status.setTextColor(ContextCompat.getColor(this, R.color.muted));
         }
         executor.execute(() -> {
@@ -494,8 +499,12 @@ public class MainActivity extends AppCompatActivity {
                 updatePermissionUi();
                 if (manual) {
                     toast(result.error == null || result.error.isEmpty()
-                            ? "Emploi du temps Ã  jour."
+                            ? "Emploi du temps à jour."
                             : result.error);
+                }
+                if (syncRequested) {
+                    syncRequested = false;
+                    runSync(false);
                 }
             });
         });
@@ -503,7 +512,7 @@ public class MainActivity extends AppCompatActivity {
 
     private String ringtoneLabel(String uriString) {
         if (uriString == null || uriString.isEmpty()) {
-            return "Sonnerie par dÃ©faut (alarme)";
+            return "Sonnerie par défaut (alarme)";
         }
         try {
             android.media.Ringtone ringtone = RingtoneManager.getRingtone(
@@ -533,7 +542,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             startActivityForResult(intent, REQ_SOUND);
         } catch (ActivityNotFoundException ignored) {
-            toast("Aucun sÃ©lecteur de sonnerie sur cet appareil.");
+            toast("Aucun sélecteur de sonnerie sur cet appareil.");
         }
     }
 
@@ -566,7 +575,7 @@ public class MainActivity extends AppCompatActivity {
         idInput.setText(settings.identifiant);
         if (settings.connected) {
             logoutButton.setVisibility(View.VISIBLE);
-            message.setText("ConnectÃ©" + (settings.accountName.isEmpty()
+            message.setText("Connecté" + (settings.accountName.isEmpty()
                     ? "" : " : " + settings.accountName));
         }
 
@@ -582,7 +591,7 @@ public class MainActivity extends AppCompatActivity {
             }
             loginButton.setEnabled(false);
             message.setTextColor(ContextCompat.getColor(this, R.color.muted));
-            message.setText("Connexion Ã  EcoleDirecteâ€¦");
+            message.setText("Connexion à EcoleDirecte…");
             executor.execute(() -> {
                 try {
                     EcoleDirecteClient client = new EcoleDirecteClient();
@@ -624,7 +633,7 @@ public class MainActivity extends AppCompatActivity {
             renderSettings();
             renderPlanAndTimeline();
             runSync(false);
-            toast("DÃ©connectÃ©. Mode dÃ©mo activÃ©.");
+            toast("Déconnecté. Mode démo activé.");
         });
 
         dialog.show();
@@ -654,23 +663,23 @@ public class MainActivity extends AppCompatActivity {
         container.addView(group);
 
         Button validate = new Button(this);
-        validate.setText("Valider la rÃ©ponse");
+        validate.setText("Valider la réponse");
         validate.setBackgroundResource(R.drawable.bg_button_primary);
         validate.setTextColor(ContextCompat.getColor(this, R.color.amber_dark));
         container.addView(validate);
 
         message.setTextColor(ContextCompat.getColor(this, R.color.muted));
-        message.setText("Question de sÃ©curitÃ© EcoleDirecte.");
+        message.setText("Question de sécurité EcoleDirecte.");
 
         validate.setOnClickListener(view -> {
             int checked = group.getCheckedRadioButtonId();
             if (checked == -1) {
-                toast("Choisis une rÃ©ponse.");
+                toast("Choisis une réponse.");
                 return;
             }
             String answer = ((RadioButton) group.findViewById(checked)).getText().toString();
             validate.setEnabled(false);
-            message.setText("VÃ©rificationâ€¦");
+            message.setText("Vérification…");
             executor.execute(() -> {
                 try {
                     EcoleDirecteClient.Outcome outcome =
@@ -684,7 +693,7 @@ public class MainActivity extends AppCompatActivity {
                         } else {
                             validate.setEnabled(true);
                             message.setTextColor(ContextCompat.getColor(this, R.color.red));
-                            message.setText("RÃ©ponse refusÃ©e.");
+                            message.setText("Réponse refusée.");
                         }
                     });
                 } catch (EdException error) {
@@ -718,14 +727,14 @@ public class MainActivity extends AppCompatActivity {
         }
         store.saveSettings(settings);
         dialog.dismiss();
-        toast("ConnectÃ© Ã  EcoleDirecte.");
+        toast("Connecté à EcoleDirecte.");
         runSync(false);
     }
 
     private String loginErrorMessage(EdException error) {
         String base = error.getMessage() == null ? "Connexion impossible." : error.getMessage();
         if (error.code == 505) {
-            return base + "\n\nVÃ©rifie l'identifiant exact (parfois l'adresse e-mail) et "
+            return base + "\n\nVérifie l'identifiant exact (parfois l'adresse e-mail) et "
                     + "connecte-toi d'abord sur ecole directe.com pour valider un captcha.";
         }
         if (error.code == 250) {
@@ -758,19 +767,19 @@ public class MainActivity extends AppCompatActivity {
         battery = power == null || power.isIgnoringBatteryOptimizations(getPackageName());
 
         if (!notifications) {
-            text.append("â€¢ Notifications Ã  autoriser\n");
+            text.append("• Notifications à autoriser\n");
         }
         if (!exact) {
-            text.append("â€¢ Alarmes exactes Ã  autoriser\n");
+            text.append("• Alarmes exactes à autoriser\n");
         }
         if (!fullScreen) {
-            text.append("â€¢ Plein Ã©cran Ã  autoriser\n");
+            text.append("• Plein écran à autoriser\n");
         }
         if (!battery) {
-            text.append("â€¢ Optimisation de batterie Ã  dÃ©sactiver\n");
+            text.append("• Optimisation de batterie à désactiver\n");
         }
         if (text.length() == 0) {
-            text.append("Tout est prÃªt : le rÃ©veil peut sonner mÃªme Ã©cran verrouillÃ©.");
+            text.append("Tout est prêt : le réveil peut sonner même écran verrouillé.");
         }
         permStatus.setText(text.toString().trim());
     }
@@ -789,7 +798,7 @@ public class MainActivity extends AppCompatActivity {
             startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
         } catch (ActivityNotFoundException ignored) {
-            toast("Ouvre les rÃ©glages de l'application.");
+            toast("Ouvre les réglages de l'application.");
         }
     }
 
