@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#05060A"
+    android:gravity="center"
+    android:keepScreenOn="true"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <TextView
+        android:id="@+id/alarmBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_chip"
+        android:letterSpacing="0.18"
+        android:text="RÉVEIL"
+        android:textColor="@color/amber"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/alarmClock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:fontFamily="sans-serif-light"
+        android:text="07:00"
+        android:textColor="@color/fg"
+        android:textSize="84sp" />
+
+    <TextView
+        android:id="@+id/alarmTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="C'est l'heure !"
+        android:textColor="@color/fg"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/alarmMeta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text=""
+        android:textColor="@color/muted"
+        android:textSize="15sp" />
+
+    <Button
+        android:id="@+id/stopBtn"
+        style="@style/BtnPrimary"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="36dp"
+        android:text="Arrêter"
+        android:textSize="17sp" />
+
+    <Button
+        android:id="@+id/snoozeBtn"
+        style="@style/BtnGhost"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="10dp"
+        android:text="Répéter 5 min"
+        android:textSize="15sp" />
+</LinearLayout>

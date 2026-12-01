@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Réveil EcoleDirecte</string>
+    <string name="notification_channel_alarm">Alarme de réveil</string>
+    <string name="notification_channel_alarm_desc">Sonne au moment calculé à partir de l\'emploi du temps.</string>
+    <string name="notification_channel_sync">Synchronisation</string>
+    <string name="alarm_stop">Arrêter</string>
+    <string name="alarm_snooze">Répéter</string>
+</resources>
