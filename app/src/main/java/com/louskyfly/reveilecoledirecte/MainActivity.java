@@ -6,9 +6,11 @@ import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -67,6 +70,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQ_NOTIFICATIONS = 10;
     private static final int REQ_SOUND = 11;
+    private static final int REQ_FILE = 12;
 
     private Store store;
     private Settings settings;
@@ -91,10 +95,12 @@ public class MainActivity extends AppCompatActivity {
     private SeekBar travelBar;
     private SeekBar marginBar;
     private SeekBar snoozeBar;
+    private SeekBar volumeBar;
     private TextView prepValue;
     private TextView travelValue;
     private TextView marginValue;
     private TextView snoozeValue;
+    private TextView volumeValue;
     private final CheckBox[] dayBoxes = new CheckBox[7];
 
     private final Runnable ticker = new Runnable() {
@@ -145,10 +151,12 @@ public class MainActivity extends AppCompatActivity {
         travelBar = findViewById(R.id.travelBar);
         marginBar = findViewById(R.id.marginBar);
         snoozeBar = findViewById(R.id.snoozeBar);
+        volumeBar = findViewById(R.id.volumeBar);
         prepValue = findViewById(R.id.prepValue);
         travelValue = findViewById(R.id.travelValue);
         marginValue = findViewById(R.id.marginValue);
         snoozeValue = findViewById(R.id.snoozeValue);
+        volumeValue = findViewById(R.id.volumeValue);
         dayBoxes[0] = findViewById(R.id.day0);
         dayBoxes[1] = findViewById(R.id.day1);
         dayBoxes[2] = findViewById(R.id.day2);
@@ -163,6 +171,38 @@ public class MainActivity extends AppCompatActivity {
         bindSeek(travelBar, travelValue, value -> settings.travelMinutes = value);
         bindSeek(marginBar, marginValue, value -> settings.marginMinutes = value);
         bindSeek(snoozeBar, snoozeValue, value -> settings.snoozeMinutes = value);
+
+        volumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                volumeValue.setText(progress + " %");
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                settings.alarmVolume = Math.max(1, seekBar.getProgress());
+                store.saveSettings(settings);
+                applyAlarmVolume();
+                toast("Volume de l'alarme : " + settings.alarmVolume + " %");
+            }
+        });
+    }
+
+    private void applyAlarmVolume() {
+        AudioManager manager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        int max = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        int level = Math.max(1, Math.round(max * Math.max(1, settings.alarmVolume) / 100f));
+        try {
+            manager.setStreamVolume(AudioManager.STREAM_ALARM, level, 0);
+        } catch (Exception ignored) {
+        }
     }
 
     private interface IntSetter {
@@ -280,6 +320,8 @@ public class MainActivity extends AppCompatActivity {
         travelValue.setText(TimeFmt.minutes(settings.travelMinutes));
         marginValue.setText(TimeFmt.minutes(settings.marginMinutes));
         snoozeValue.setText(TimeFmt.minutes(settings.snoozeMinutes));
+        volumeBar.setProgress(Math.max(1, settings.alarmVolume));
+        volumeValue.setText(Math.max(1, settings.alarmVolume) + " %");
         for (int i = 0; i < 7; i++) {
             dayBoxes[i].setChecked(settings.isEnabled(DayOfWeek.of(i + 1)));
         }
@@ -306,7 +348,7 @@ public class MainActivity extends AppCompatActivity {
             if (settings.accountClass != null && !settings.accountClass.isEmpty()) {
                 who += " (" + settings.accountClass + ")";
             }
-            status.setText("Connecté : " + who + " Â· dernière synchro "
+            status.setText("Connecté : " + who + " · dernière synchro "
                     + (settings.lastSync.isEmpty() ? "—" : settings.lastSync));
             status.setTextColor(ContextCompat.getColor(this, R.color.green));
         }
@@ -329,19 +371,19 @@ public class MainActivity extends AppCompatActivity {
                 StringBuilder sub = new StringBuilder(plan.subject);
                 sub.append(" à ").append(TimeFmt.hhmm(plan.courseStart));
                 if (!plan.teacher.isEmpty()) {
-                    sub.append(" Â· ").append(plan.teacher);
+                    sub.append(" · ").append(plan.teacher);
                 }
                 if (!plan.room.isEmpty()) {
-                    sub.append(" Â· salle ").append(plan.room);
+                    sub.append(" · salle ").append(plan.room);
                 }
                 alarmSub.setText(sub.toString());
                 StringBuilder stepsText = new StringBuilder();
                 stepsText.append("Réveil ").append(TimeFmt.hhmm(plan.alarmAt));
                 if (plan.departureAt > 0) {
-                    stepsText.append("  Â·  Départ ").append(TimeFmt.hhmm(plan.departureAt));
+                    stepsText.append("  ·  Départ ").append(TimeFmt.hhmm(plan.departureAt));
                 }
                 if (plan.courseStart > 0) {
-                    stepsText.append("  Â·  Cours ").append(TimeFmt.hhmm(plan.courseStart));
+                    stepsText.append("  ·  Cours ").append(TimeFmt.hhmm(plan.courseStart));
                 }
                 steps.setText(stepsText.toString());
             } else {
@@ -438,7 +480,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (!course.room.isEmpty()) {
             if (meta.length() > 0) {
-                meta.append(" Â· ");
+                meta.append(" · ");
             }
             meta.append("salle ").append(course.room);
         }
@@ -514,9 +556,9 @@ public class MainActivity extends AppCompatActivity {
         if (uriString == null || uriString.isEmpty()) {
             return "Sonnerie par défaut (alarme)";
         }
+        Uri uri = Uri.parse(uriString);
         try {
-            android.media.Ringtone ringtone = RingtoneManager.getRingtone(
-                    this, Uri.parse(uriString));
+            android.media.Ringtone ringtone = RingtoneManager.getRingtone(this, uri);
             if (ringtone != null) {
                 String title = ringtone.getTitle(this);
                 if (title != null && !title.isEmpty()) {
@@ -525,17 +567,46 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
         }
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null && !name.isEmpty()) {
+                    return name;
+                }
+            }
+        } catch (Exception ignored) {
+        }
         return "Sonnerie choisie";
     }
 
     private void pickSound() {
+        String[] options = {"Sonnerie système", "Fichier audio (MP3…)"};
+        new AlertDialog.Builder(this)
+                .setTitle("Sonnerie")
+                .setMessage("Spotify : les morceaux sont protégés (DRM) et ne peuvent pas "
+                        + "servir de sonnerie. Télécharge un fichier audio que tu possèdes, "
+                        + "puis choisis « Fichier audio ».")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        pickSystemSound();
+                    } else {
+                        pickAudioFile();
+                    }
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void pickSystemSound() {
         Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
         intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM);
         intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
         intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
         intent.putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI,
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
-        if (settings.musicUri != null && !settings.musicUri.isEmpty()) {
+        if (settings.musicUri != null && !settings.musicUri.isEmpty()
+                && settings.musicUri.startsWith("content://media/")) {
             intent.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
                     Uri.parse(settings.musicUri));
         }
@@ -543,6 +614,19 @@ public class MainActivity extends AppCompatActivity {
             startActivityForResult(intent, REQ_SOUND);
         } catch (ActivityNotFoundException ignored) {
             toast("Aucun sélecteur de sonnerie sur cet appareil.");
+        }
+    }
+
+    private void pickAudioFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQ_FILE);
+        } catch (ActivityNotFoundException ignored) {
+            toast("Aucun gestionnaire de fichiers audio sur cet appareil.");
         }
     }
 
@@ -554,6 +638,20 @@ public class MainActivity extends AppCompatActivity {
             settings.musicUri = uri == null ? "" : uri.toString();
             store.saveSettings(settings);
             renderSettings();
+        }
+        if (requestCode == REQ_FILE && resultCode == RESULT_OK && data != null) {
+            Uri uri = data.getData();
+            if (uri != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {
+                }
+                settings.musicUri = uri.toString();
+                store.saveSettings(settings);
+                renderSettings();
+                toast("Sonnerie personnalisée enregistrée.");
+            }
         }
     }
 

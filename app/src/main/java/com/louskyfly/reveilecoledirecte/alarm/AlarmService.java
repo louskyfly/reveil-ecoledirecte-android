@@ -54,24 +54,7 @@ public class AlarmService extends Service {
     private long alarmAt = 0L;
     private boolean snoozeFlag = false;
     private boolean test = false;
-    private int rampStep = 0;
-
-    private final Runnable ramp = new Runnable() {
-        @Override
-        public void run() {
-            rampStep++;
-            if (player != null) {
-                float volume = Math.min(1f, 0.18f + rampStep * 0.055f);
-                try {
-                    player.setVolume(volume, volume);
-                } catch (Exception ignored) {
-                }
-            }
-            if (rampStep < 16) {
-                handler.postDelayed(this, 1000L);
-            }
-        }
-    };
+    private static int previousAlarmVolume = -1;
 
     public static void createChannel(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
@@ -105,6 +88,7 @@ public class AlarmService extends Service {
             readExtras(intent);
             Notification notification = buildNotification();
             startForeground(NOTIFICATION_ID, notification);
+            applyAlarmVolume();
             startSound();
             startVibration();
             acquireWakeLock();
@@ -185,6 +169,42 @@ public class AlarmService extends Service {
                 .build();
     }
 
+    private void applyAlarmVolume() {
+        AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        Settings settings = new Store(this).loadSettings();
+        int max = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        int target = Math.max(1,
+                Math.round(max * Math.max(1, settings.alarmVolume) / 100f));
+        if (previousAlarmVolume < 0) {
+            try {
+                previousAlarmVolume = manager.getStreamVolume(AudioManager.STREAM_ALARM);
+            } catch (Exception ignored) {
+                previousAlarmVolume = -1;
+            }
+        }
+        try {
+            manager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void restoreAlarmVolume() {
+        if (previousAlarmVolume < 0) {
+            return;
+        }
+        AudioManager manager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (manager != null) {
+            try {
+                manager.setStreamVolume(AudioManager.STREAM_ALARM, previousAlarmVolume, 0);
+            } catch (Exception ignored) {
+            }
+        }
+        previousAlarmVolume = -1;
+    }
+
     private void startSound() {
         releaseSound();
         Settings settings = new Store(this).loadSettings();
@@ -229,11 +249,9 @@ public class AlarmService extends Service {
             mediaPlayer.setDataSource(this, uri);
             mediaPlayer.setLooping(true);
             mediaPlayer.prepare();
-            mediaPlayer.setVolume(0.18f, 0.18f);
+            mediaPlayer.setVolume(1f, 1f);
             mediaPlayer.start();
             player = mediaPlayer;
-            rampStep = 0;
-            handler.postDelayed(ramp, 1000L);
             return true;
         } catch (Exception error) {
             try {
@@ -274,6 +292,7 @@ public class AlarmService extends Service {
 
     private void stopAlarm(boolean snoozeRequested) {
         releaseSound();
+        restoreAlarmVolume();
         releaseWakeLock();
         if (!test) {
             Store store = new Store(this);
@@ -296,7 +315,7 @@ public class AlarmService extends Service {
     }
 
     private void releaseSound() {
-        handler.removeCallbacks(ramp);
+        handler.removeCallbacksAndMessages(null);
         if (player != null) {
             try {
                 player.stop();
@@ -336,6 +355,7 @@ public class AlarmService extends Service {
     @Override
     public void onDestroy() {
         releaseSound();
+        restoreAlarmVolume();
         releaseWakeLock();
         super.onDestroy();
     }

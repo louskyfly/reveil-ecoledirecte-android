@@ -12,7 +12,7 @@ réveil = début du premier cours − préparation − trajet − marge
 ## Installer
 
 1. Sur le téléphone, ouvre **<https://github.com/louskyfly/reveil-ecoledirecte-android/releases>**
-   et télécharge le fichier `ReveilEcoleDirecte-1.0.apk`.
+   et télécharge le fichier `ReveilEcoleDirecte-1.1.apk`.
    (Si GitHub affiche un avertissement, choisis « Télécharger quand même ».)
 2. Ouvre le fichier téléchargé. Android demande d'autoriser l'installation depuis
    Chrome ou Files : accepte.
@@ -31,6 +31,24 @@ immédiatement.
 
 Les identifiants sont stockés **sur le téléphone**, chiffrés par le Keystore Android.
 « Se déconnecter » les efface.
+
+## Sonnerie, volume et mode vibreur
+
+- **Volume de l'alarme** : un curseur dans l'app. Au moment de sonner, l'app applique
+  ce volume au canal **alarme** d'Android, même si le téléphone est en **vibreur** ou en
+  **silencieux**, puis restaure ton réglage après l'arrêt.
+- **Mode vibreur / silencieux** : les alarmes utilisent un canal séparé de la sonnerie.
+  L'app force le volume d'alarme choisi au réveil ; vérifie tout de même que le téléphone
+  n'est pas en « Ne pas déranger » total.
+- **Ne pas déranger** : autorise les alarmes dans les réglages DND (c'est le cas par
+  défaut).
+- **Sonnerie** : « Choisir » → sonnerie système **ou** fichier audio (MP3, M4A, OGG…).
+  Le fichier reste sur le téléphone et l'autorisation est conservée après redémarrage.
+- **Spotify** : un titre Spotify **ne peut pas** servir de sonnerie. Les morceaux sont
+  protégés par DRM et l'API Spotify ne permet pas à une application tierce de les jouer
+  comme alarme. L'intégration Spotify existe uniquement dans l'application **Horloge de
+  Google**. Pour utiliser un morceau dans cette app, il faut un fichier audio que tu
+  possèdes : « Choisir » → « Fichier audio ».
 
 ## Autorisations à donner (une fois)
 

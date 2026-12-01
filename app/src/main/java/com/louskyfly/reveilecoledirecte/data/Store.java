@@ -50,6 +50,7 @@ public class Store {
         settings.travelMinutes = prefs.getInt("travel", 15);
         settings.marginMinutes = prefs.getInt("margin", 5);
         settings.snoozeMinutes = prefs.getInt("snooze", 5);
+        settings.alarmVolume = prefs.getInt("alarmVolume", 80);
         settings.mode = prefs.getString("mode", "first");
         settings.customTime = prefs.getString("customTime", "07:00");
         settings.enabledDays = prefs.getInt("days", 0b0011111);
@@ -73,6 +74,7 @@ public class Store {
                 .putInt("travel", settings.travelMinutes)
                 .putInt("margin", settings.marginMinutes)
                 .putInt("snooze", settings.snoozeMinutes)
+                .putInt("alarmVolume", settings.alarmVolume)
                 .putString("mode", settings.mode)
                 .putString("customTime", settings.customTime)
                 .putInt("days", settings.enabledDays)

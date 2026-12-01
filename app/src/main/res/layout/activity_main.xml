@@ -333,6 +333,47 @@
                     android:text="Choisir" />
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Volume de l'alarme"
+                    android:textColor="@color/fg"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/volumeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="80 %"
+                    android:textColor="@color/fg"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/volumeBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="100"
+                android:progress="80"
+                android:progressTint="@color/amber"
+                android:thumbTint="@color/amber" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Le mode vibreur ne coupe pas les alarmes. En Ne pas déranger, autorise les alarmes. Pour Spotify, choisis un fichier audio que tu possèdes : les morceaux Spotify sont protégés (DRM)."
+                android:textColor="@color/faint"
+                android:textSize="10.5sp" />
+
             <TextView
                 style="@style/SectionTitle"
                 android:layout_width="wrap_content"

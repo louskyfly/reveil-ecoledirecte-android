@@ -8,6 +8,8 @@ public class Settings {
     public int travelMinutes = 15;
     public int marginMinutes = 5;
     public int snoozeMinutes = 5;
+    /** Volume de l'alarme en pourcentage (0-100). */
+    public int alarmVolume = 80;
 
     public String mode = "first";
     public String customTime = "07:00";
